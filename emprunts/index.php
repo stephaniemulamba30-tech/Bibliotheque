@@ -1,0 +1,14 @@
+<?php // emprunts/index.php
+$pageTitle='Gestion des emprunts';
+require_once dirname(__DIR__).'/includes/header.php';
+refresh_overdue($pdo);
+$where=is_admin()?'':" AND ((l.source<>'gutenberg' AND l.user_id=?) OR (l.source='gutenberg' AND r.user_id=?))";$params=is_admin()?[]:[current_user_id(),current_user_id()];
+$query=$pdo->prepare("SELECT e.*,l.titre,l.couverture,u.nom bibliothecaire,COALESCE(r.nom,e.emprunteur) lecteur,a.montant amende FROM emprunts e JOIN livres l ON l.id=e.livre_id JOIN utilisateurs u ON u.id=l.user_id LEFT JOIN lecteurs r ON r.id=e.lecteur_id LEFT JOIN amendes a ON a.emprunt_id=e.id WHERE 1=1 $where ORDER BY FIELD(e.statut,'en_retard','en_cours','rendu'),e.date_retour_prevue DESC");
+$query->execute($params);$loans=$query->fetchAll();
+?>
+<div class="d-flex justify-content-end gap-2 mb-3"><a class="btn btn-outline-secondary" href="<?= BASE_URL ?>/emprunts/export.php"><i class="bi bi-download me-1"></i>CSV</a><a class="btn btn-success" href="<?= BASE_URL ?>/emprunts/create.php"><i class="bi bi-plus-lg me-1"></i>Nouvel emprunt</a></div>
+<section class="panel"><div class="table-responsive"><table class="table align-middle"><thead><tr><th>Livre</th><th>Lecteur</th><th class="hide-mobile">Emprunté le</th><th class="hide-mobile">Retour prévu</th><th>Statut</th><th class="hide-mobile">Amende</th><?php if(is_admin()): ?><th class="hide-mobile">Bibliothécaire</th><?php endif; ?><th>Actions</th></tr></thead><tbody>
+<?php foreach($loans as $loan): ?><tr><td><?= e($loan['titre']) ?></td><td><?= e($loan['lecteur']) ?></td><td class="hide-mobile"><?= date('d/m/Y',strtotime($loan['date_emprunt'])) ?></td><td class="hide-mobile"><?= date('d/m/Y',strtotime($loan['date_retour_prevue'])) ?></td><td><span class="badge <?= $loan['statut']==='rendu'?'badge-status-returned':($loan['statut']==='en_retard'?'text-bg-danger':'text-bg-warning') ?>"><?= ['en_cours'=>'En cours','rendu'=>'Rendu','en_retard'=>'En retard'][$loan['statut']] ?></span></td><td class="hide-mobile"><?= $loan['amende']!==null?number_format((float)$loan['amende'],2,',',' ').' €':'—' ?></td>
+<?php if(is_admin()): ?><td class="hide-mobile"><?= e($loan['bibliothecaire']) ?></td><?php endif; ?><td><?php if($loan['statut']!=='rendu'): ?><form method="post" action="<?= BASE_URL ?>/emprunts/return.php" onsubmit="return confirm('Confirmer le retour du livre ?')"><?= csrf_field() ?><input type="hidden" name="id" value="<?= (int)$loan['id'] ?>"><button class="btn btn-sm btn-outline-success">Marquer comme rendu</button></form><?php else: ?><span class="text-secondary">—</span><?php endif; ?></td></tr><?php endforeach; ?>
+<?php if(!$loans): ?><tr><td colspan="<?= is_admin()?7:6 ?>" class="empty-state">Aucun emprunt enregistré.</td></tr><?php endif; ?></tbody></table></div></section>
+<?php require dirname(__DIR__).'/includes/footer.php'; ?>
